@@ -15,6 +15,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,8 +25,10 @@ const home = mkdtempSync(join(tmpdir(), 'file-shield-bundle-'))
 process.env.DSH_HOME = home
 
 const ROOT = new URL('..', import.meta.url)
-const hostEntry = new URL('lib/index.js', ROOT).pathname
-const clientEntry = new URL('lib/client.js', ROOT).pathname
+// `URL.pathname` 在 Windows 上会留下 `/D:/...` 这样的前导斜杠，改由 `fileURLToPath` 转成
+// 该平台的路径写法。
+const hostEntry = fileURLToPath(new URL('lib/index.js', ROOT))
+const clientEntry = fileURLToPath(new URL('lib/client.js', ROOT))
 
 /** 只保留插件实际使用的宿主面，并收集它挂到 webServer 上的路由。 */
 function hostContext(options = {}) {
