@@ -60,6 +60,24 @@ test('tiers: 写入请求按 scope 校验，项目键必须是绝对路径', () 
   assert.throws(() => parseChange(null), (error) => error.code === 'invalid-body')
 })
 
+test('tiers: Windows 上项目级键按 Windows 的绝对路径语义校验（issue #3）', () => {
+  for (const workspace of ['E:\\测试', 'E:/测试', '\\\\server\\share\\ws']) {
+    assert.deepEqual(
+      parseChange({ scope: 'project', workspace, rules: [] }),
+      { scope: 'project', workspace, rules: [] },
+      `${workspace} 应当被当成绝对路径`,
+    )
+  }
+  // 盘符相对、纯相对、以及没有根的部分仍然拒绝，放宽的只是"哪些拼法算绝对"。
+  for (const workspace of ['E:测试', 'relative\\path', 'rel/path', '.']) {
+    assert.throws(
+      () => parseChange({ scope: 'project', workspace, rules: [] }),
+      (error) => error.code === 'not-absolute',
+      `${workspace} 不应通过绝对路径校验`,
+    )
+  }
+})
+
 test('tiers: 三种写入都不改动入参状态', () => {
   const base = normalizeTiers({ global: ['g'], projects: { '/w/a': ['p'] }, sessions: { s1: ['s'] } })
   const frozen = JSON.stringify(base)

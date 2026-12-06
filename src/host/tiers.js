@@ -14,6 +14,7 @@
  * @module dsh-file-shield/src/host/tiers
  */
 
+import { posix, win32 } from 'node:path'
 import { toPosix } from './rules.js'
 
 /** 单条规则的长度上限：规则是要进配置与 web 请求的文本，不该无限长。 */
@@ -83,6 +84,21 @@ function cleanRules(value, where) {
 }
 
 /**
+ * 一个键是否写成绝对路径。
+ *
+ * 两种平台的语义都算：键来自宿主的工作区记录，拼法由宿主平台决定（Windows 上是 `E:\…`
+ * 或 `E:/…`），只看 POSIX 前缀会把 Windows 上的每次保存都判成相对路径。两侧语义都不放过
+ * 相对路径；另一平台的拼法在这里通过后，{@link isWithin} 的比较必然不命中，规则不会意外
+ * 生效——校验只负责挡住明显的相对路径，是否命中交给匹配阶段。
+ *
+ * @param {string} key - 已去掉首尾空白的键。
+ * @returns {boolean} 任一侧认为是绝对路径时为 true。
+ */
+function isAbsoluteKey(key) {
+  return posix.isAbsolute(key) || win32.isAbsolute(key)
+}
+
+/**
  * 校验一个键（项目工作区或会话 id）。
  *
  * @param {unknown} value - 待校验的值。
@@ -96,7 +112,7 @@ function cleanKey(value, where, absolute) {
     throw new TierError('invalid-scope', `${where} must be a non-empty string`)
   }
   const key = value.trim()
-  if (absolute && !key.startsWith('/')) {
+  if (absolute && !isAbsoluteKey(key)) {
     throw new TierError('not-absolute', `${where} must be an absolute path, received "${key}"`)
   }
   return key
