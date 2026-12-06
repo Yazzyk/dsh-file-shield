@@ -25,9 +25,9 @@ const home = mkdtempSync(join(tmpdir(), 'file-shield-bundle-'))
 process.env.DSH_HOME = home
 
 const ROOT = new URL('..', import.meta.url)
-// `URL.pathname` 在 Windows 上会留下 `/D:/...` 这样的前导斜杠，改由 `fileURLToPath` 转成
-// 该平台的路径写法。
-const hostEntry = fileURLToPath(new URL('lib/index.js', ROOT))
+// `URL.pathname` 在 Windows 上会留下 `/D:/...` 这样的前导斜杠：读文件与 `createRequire`
+// 要的是该平台的路径写法（`fileURLToPath`），动态 import 要的仍是 file URL。
+const hostEntry = new URL('lib/index.js', ROOT)
 const clientEntry = fileURLToPath(new URL('lib/client.js', ROOT))
 
 /** 只保留插件实际使用的宿主面，并收集它挂到 webServer 上的路由。 */
@@ -88,7 +88,7 @@ let http
 
 before(async () => {
   host = hostContext()
-  const plugin = await import(hostEntry)
+  const plugin = await import(hostEntry.href)
   plugin.apply(host.ctx, { deny: ['**/*.pem'] })
   http = await serve(host.routes)
 })
@@ -138,7 +138,7 @@ test('产物: 会话路由在，且没有 agent 注册表时如实回答', async
 
 test('产物: 围栏拒绝时路由返状态码且不返回响应体', async () => {
   const fenced = hostContext({ reject: () => 403 })
-  const plugin = await import(hostEntry)
+  const plugin = await import(hostEntry.href)
   plugin.apply(fenced.ctx, { deny: [] })
   const fencedHttp = await serve(fenced.routes)
   try {
