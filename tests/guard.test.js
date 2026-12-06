@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createPreExecuteListener } from '../src/host/guard.js'
 import { compileRules } from '../src/host/rules.js'
+import { hostPath, posixAbsPath } from './support/paths.js'
 
 const ALLOW = { kind: 'allow' }
 const next = async () => ALLOW
@@ -67,7 +68,7 @@ test('guard: 未命中的调用原样向下传递', async () => {
 
 test('guard: shell 命令里的相对路径按工作区解析后被拦下', async () => {
   const { listener } = guard(['**/.env'])
-  const decision = await listener(call('bash', { command: 'cat .env' }), next)
+  const decision = await listener(call('bash', { command: 'cat .env' }, hostPath('/ws')), next)
   assert.equal(decision.kind, 'deny')
   assert.match(decision.reason, /\.env/)
 })
@@ -168,12 +169,12 @@ test('guard: shell 命令里的绝对路径被拦下', async () => {
 
 test('guard: shell 命令里的相对路径按会话工作区解析', async () => {
   const { listener } = guard(['backend/data/secret.go'])
-  assert.equal((await listener(call('bash', { command: 'head -c 40 backend/data/secret.go' }, '/proj'), next)).kind, 'deny')
+  assert.equal((await listener(call('bash', { command: 'head -c 40 backend/data/secret.go' }, hostPath('/proj')), next)).kind, 'deny')
 })
 
 test('guard: shell 命令里 cd 之后的相对路径按新目录解析', async () => {
-  const { listener } = guard(['/proj/secret.txt'])
-  assert.equal((await listener(call('bash', { command: 'cd /proj && cat secret.txt' }), next)).kind, 'deny')
+  const { listener } = guard([posixAbsPath('/proj/secret.txt')])
+  assert.equal((await listener(call('bash', { command: 'cd /proj && cat secret.txt' }, hostPath('/ws')), next)).kind, 'deny')
 })
 
 test('guard: 带空格的绝对路径由字面查找命中', async () => {
@@ -194,14 +195,14 @@ test('guard: 相对 workdir 连同会话工作区一起交给解析器', async (
 
 test('guard: 命令里的相对规则按工作区相对形式命中', async () => {
   const { listener } = guard(['data'])
-  assert.equal((await listener(call('bash', { command: 'ls data' }), next)).kind, 'deny')
+  assert.equal((await listener(call('bash', { command: 'ls data' }, hostPath('/ws')), next)).kind, 'deny')
 })
 
 test('guard: 短相对规则会命中同名的普通参数，这是已记录的取舍', async () => {
   // `data` 只是一个词：静态提取无法区分它是路径还是 grep 的模式串。页面选出来的
   // 路径都是绝对路径，所以这条取舍主要影响手写的短相对规则。
   const { listener } = guard(['data'])
-  assert.equal((await listener(call('bash', { command: 'grep data file.txt' }), next)).kind, 'deny')
+  assert.equal((await listener(call('bash', { command: 'grep data file.txt' }, hostPath('/ws')), next)).kind, 'deny')
 })
 
 test('guard: 部署层登记的命令参数会被检查', async () => {
