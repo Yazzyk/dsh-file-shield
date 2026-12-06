@@ -1,0 +1,36 @@
+# 全平台测试：路径处理必须同时成立在 POSIX 与 Windows 上。
+#
+# Windows 的盘符、反斜杠与大小写不敏感是这套插件最容易出错的地方，而 macOS 上跑的
+# 绿色不等于那边绿色——`cleanKey` 的 not-absolute 回归（issue #3）就是这样漏掉的。
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm typecheck
+      - run: pnpm build

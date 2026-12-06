@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { sep } from 'node:path'
 import { test } from 'node:test'
 import { ancestors, compileRules, globSource, matchRule, relativeTo, toPosix } from '../src/host/rules.js'
 
@@ -18,9 +19,16 @@ test('glob: * 和 ? 从不跨越分隔符', () => {
   assert.equal(globSource('a?.txt'), 'a[^/]\\.txt')
 })
 
-test('glob: 反斜杠转义下一个字符', () => {
-  assert.equal(globSource('a\\*b'), 'a\\*b')
+test('glob: 反斜杠在 POSIX 上是转义符，在 Windows 上是路径分隔符', () => {
+  assert.equal(globSource('a\\*b'), 'a\\*b', '正则编译这一步与平台无关')
   const rules = compile(['/ws/a\\*b'])
+  if (sep === '\\') {
+    // Windows：`\` 先被当作分隔符归一化成 `/`，同一条规则于是成了 `/ws/a/*b`
+    // （`*` 是通配）。这不是回归——Windows 文件名不允许 `*`，转义在那里没有对应物。
+    assert.equal(matchRule(rules, '\\ws\\a\\b', undefined), '/ws/a\\*b')
+    assert.equal(matchRule(rules, '\\ws\\aXXb', undefined), undefined)
+    return
+  }
   assert.equal(matchRule(rules, '/ws/a*b', undefined), '/ws/a\\*b')
   assert.equal(matchRule(rules, '/ws/axb', undefined), undefined)
 })
@@ -105,4 +113,5 @@ test('ancestors: 由近及远，到根之前停下', () => {
 
 test('toPosix: 保持分隔符写法稳定', () => {
   assert.equal(toPosix('/a/b'), '/a/b')
+  assert.equal(toPosix(sep === '\\' ? '\\a\\b' : '/a/b'), '/a/b', 'Windows 的反斜杠拼法归一化成 /')
 })
